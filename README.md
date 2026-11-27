@@ -198,7 +198,10 @@ réservation était refusée ?
 **Objectif** : à chaque push, la CI démarre l'API et lance vos tests Hurl.
 
 **Critères d'acceptation**
-- Un job `tests-api`, qui ne démarre que si `tests-unitaires` est vert.
+- Un job `tests-api`, qui ne démarre que si `tests-unitaires` est vert. Il tourne sur
+  `runs-on: ubuntu-24.04`, pas sur `ubuntu-latest` : le binaire de Hurl 8.1.0 a besoin
+  d'une bibliothèque (`libxml2.so.2`) qu'Ubuntu 26.04, l'image actuelle de
+  `ubuntu-latest`, ne fournit plus.
 - Il installe Hurl dans une **version précise** (pas « la dernière »).
 - Il construit le jar, démarre l'API en arrière-plan, et attend qu'elle réponde sur
   `/health` (60 secondes au maximum) avant de lancer les tests.
