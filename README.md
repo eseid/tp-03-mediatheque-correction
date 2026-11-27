@@ -77,8 +77,9 @@ Ouvrez http://localhost:8080 dans un navigateur, et cliquez sur les liens. L'API
 tourne tant que la fenêtre du terminal est ouverte : lancez vos tests depuis un
 **second** terminal.
 
-Un fichier Hurl décrit des requêtes, chacune suivie de ce qu'on attend de la
-réponse :
+Créez le dossier `tests-api/` à la racine du projet, et dedans un fichier
+`health.hurl`. Un fichier Hurl décrit des requêtes, chacune suivie de ce qu'on attend
+de la réponse. Commencez par celle-ci :
 
 ```hurl
 GET {{base}}/health
