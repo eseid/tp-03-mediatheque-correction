@@ -108,6 +108,55 @@ Comme au TP 2 avec les spécifications : la valeur attendue vient du **contrat**
 de ce que l'API répond aujourd'hui. Si les deux ne sont pas d'accord, c'est l'API qui
 a tort.
 
+**Étape 1 : lire le contrat.** Ouvrez `docs/API.md`. Pour chaque endpoint, repérez ce
+qu'il répond quand tout va bien, et les codes d'erreur qu'il peut renvoyer. Gardez
+sous la main le tableau des données de démonstration, en bas du contrat : vos tests
+s'appuient dessus. Voici ce qu'il y a à couvrir :
+
+| Endpoint | Cas nominal | Erreurs prévues par le contrat |
+|---|---|---|
+| `GET /api/documents?titre=...` | `200`, une liste | `400` |
+| `GET /api/documents/{code}` | `200`, un document | `404` |
+| `POST /api/emprunts` | `201`, l'emprunt | `400`, `404`, `409` |
+| `POST /api/reservations` | `201`, la réservation | `404`, `409` |
+| `GET /api/adherents/{numero}/reservations` | `200`, une liste | `404` |
+
+**Étape 2 : écrire les tests.** Dans `tests-api/`, à côté de `health.hurl`, créez un
+fichier par partie du contrat : `documents.hurl`, `emprunts.hurl` et
+`reservations.hurl`. Un fichier peut contenir plusieurs requêtes : elles s'exécutent
+dans l'ordre, l'une après l'autre.
+
+Une requête `POST` porte son corps JSON juste sous la ligne de la requête. Un cas
+d'erreur se teste comme un cas nominal, avec le code attendu et le corps d'erreur :
+
+```hurl
+# Emprunter un document disponible
+POST {{base}}/api/emprunts
+{ "adherent": "A-0002", "document": "L-00002" }
+HTTP 201
+[Asserts]
+jsonpath "$.document" == "L-00002"
+
+# Un document qui n'existe pas
+GET {{base}}/api/documents/X-99999
+HTTP 404
+[Asserts]
+jsonpath "$.erreur" exists
+```
+
+Pour chaque valeur attendue, demandez-vous : « est-ce écrit dans le contrat ? ». Ne
+copiez pas une réponse de l'API pour en faire un test.
+
+**Étape 3 : lancer et trier les échecs.** Lancez tous les tests avec la commande de
+MED-301. Pour chaque test en échec, relisez le contrat :
+
+- le test ne correspond pas au contrat : corrigez le test ;
+- l'API ne fait pas ce que dit le contrat : vous avez trouvé un écart. Corrigez-le dans
+  le code de l'API, `src/main/java/fr/tilleuls/mediatheque/api/ServeurApi.java`.
+
+Après une modification du code, arrêtez l'API (`Ctrl+C`), reconstruisez-la avec
+`package`, puis relancez-la. Notez chaque écart trouvé dans `NOTES.md`.
+
 **Critères d'acceptation**
 - Chaque endpoint du contrat a au moins un test du cas nominal.
 - Chaque code d'erreur décrit dans le contrat (`400`, `404`, `409`) est testé au
