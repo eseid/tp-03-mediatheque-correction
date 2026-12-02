@@ -265,8 +265,11 @@ jobs:
         uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25
         with:
           target: http://localhost:8080
-          # Premier scan, non bloquant : on relève d'abord toutes les alertes
-          fail_action: false
+          # Chaque alerte du premier scan est corrigée dans le code, ou ignorée avec sa
+          # justification dans ce fichier (colonnes séparées par des tabulations)
+          rules_file_name: .zap/rules.tsv
+          # Bloquant : le job échoue si une alerte non ignorée apparaît
+          fail_action: true
           # Sans ça, l'action ouvre une issue dans le dépôt à chaque scan
           allow_issue_writing: false
           # Rapport HTML, Markdown et JSON publié comme artefact

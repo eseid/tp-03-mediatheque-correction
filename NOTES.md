@@ -57,3 +57,24 @@ Mesures sur un PC Windows (JMeter, 50 recherches de `germinal` par usager) :
   compare un runner à lui-même, jamais à la production.
 - Installer JMeter depuis `archive.apache.org` a pris 16 minutes sur le runner : le job
   utilise `dlcdn.apache.org` (secours : l'archive) et met JMeter en cache.
+
+## MED-305 - Le scan de sécurité de la mairie
+
+Premier scan (non bloquant) : 9 alertes `WARN-NEW`, aucune `FAIL`.
+
+| Règle | Alerte | Décision |
+|---|---|---|
+| 10036 | Version dans `Server` | Corrigée : en-tête supprimé (le support a `/health`) |
+| 10037 | `X-Powered-By: Java/...` | Corrigée : en-tête supprimé |
+| 10021 | `X-Content-Type-Options` absent | Corrigée : `nosniff` partout |
+| 10098 | CORS `*` | Corrigée : origine du portail seulement (docs/API.md), `Vary: Origin` |
+| 10020, 10038 | Anti-cadre, CSP absents sur `/` | Corrigées : `default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY` |
+| 10063 | Permissions Policy absente sur `/` | Corrigée : caméra, micro, position, paiement interdits |
+| 90004 | COEP absent sur `/` | Corrigée : COEP, COOP, CORP (la page n'a aucune ressource externe) |
+| 10049 | Contenu stockable en cache | Corrigée par `Cache-Control: no-store` ; ZAP signale alors le contenu *non* stockable sous le même numéro : **ignorée** dans `.zap/rules.tsv`, avec la justification |
+
+- `tests-api/securite.hurl` vérifie ces en-têtes à chaque push, avant même le scan.
+- Le scan est ensuite bloquant (`fail_action: true`).
+- Le scan est vert : l'API n'est pas sûre pour autant. La baseline est passive, elle lit des
+  en-têtes. La vraie faille : **aucune authentification**, n'importe qui emprunte ou réserve
+  au nom de n'importe quel adhérent avec un simple `curl`. Aucun scanner ne le voit.
