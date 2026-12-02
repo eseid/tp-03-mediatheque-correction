@@ -20,3 +20,15 @@
 - Pièges rencontrés : `isIsoDate` attend une heure, le contrat donne une date seule (le
   test avait tort) ; les données restent en mémoire, il faut redémarrer l'API entre deux
   lancements ; chaque fichier a ses propres données car Hurl les lance en parallèle.
+
+## MED-303 - Les tests API dans la CI
+
+- Job `tests-api` (après `tests-unitaires`, sur `ubuntu-24.04`) : installe Hurl 8.1.0,
+  construit le jar, démarre l'API en arrière-plan (`&`), attend `/health` 60 s au plus,
+  puis lance Hurl. Rapports JUnit et HTML publiés même en cas d'échec ; logs de l'API
+  affichés si le job échoue.
+- Empreinte SHA-256 de Hurl écrite dans le workflow, pas téléchargée avec l'archive.
+- Pourquoi une version précise : la CI doit donner le même résultat aujourd'hui et dans
+  six mois. Avec « la dernière », un changement de Hurl peut rendre la CI rouge sans
+  qu'on ait touché au code. `ubuntu-latest` en est l'exemple : passé en 26.04, il ne
+  fait plus tourner Hurl 8.1.0.
