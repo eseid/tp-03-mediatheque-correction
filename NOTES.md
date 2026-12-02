@@ -52,4 +52,8 @@ Mesures sur un PC Windows (JMeter, 50 recherches de `germinal` par usager) :
   montré que **`parCode()` la levait encore** : Yanis ne l'avait pas protégé.
 - Job `performance` : échoue si le P95 dépasse 300 ms ou si une requête est en erreur.
   Sur un runner partagé, la mesure est bruitée : elle détecte une régression grossière,
-  pas une variation fine.
+  pas une variation fine. Mesuré sur le runner (run #33, après correction) : **P95 49 ms,
+  253 req/s**, contre 7 ms et 490 req/s sur le PC. Même code, sept fois plus lent : on
+  compare un runner à lui-même, jamais à la production.
+- Installer JMeter depuis `archive.apache.org` a pris 16 minutes sur le runner : le job
+  utilise `dlcdn.apache.org` (secours : l'archive) et met JMeter en cache.
