@@ -154,3 +154,69 @@ jobs:
       - name: Logs de l'API
         if: failure()
         run: cat api.log
+
+  # MED-304 : test de charge. 20 usagers cherchent en même temps (perf/recherche.jmx). Le
+  # job échoue si le P95 dépasse 300 ms, l'exigence de docs/API.md. Un runner GitHub est une
+  # machine partagée : ce job détecte une régression grossière (600 ms au lieu de 7), pas une
+  # variation de quelques pour cent.
+  performance:
+    needs: tests-api
+    runs-on: ubuntu-latest
+    env:
+      JMETER_VERSION: 5.6.3
+      # Empreinte officielle (apache-jmeter-5.6.3.tgz.sha512), écrite ici comme pour Hurl
+      JMETER_SHA512: 5978a1a35edb5a7d428e270564ff49d2b1b257a65e17a759d259a9283fc17093e522fe46f474a043864aea6910683486340706d745fcdf3db1505fd71e689083
+      P95_MAX_MS: 300
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Installer JMeter ${{ env.JMETER_VERSION }}
+        run: |
+          archive=apache-jmeter-${JMETER_VERSION}.tgz
+          curl -fsSLO "https://archive.apache.org/dist/jmeter/binaries/${archive}"
+          echo "${JMETER_SHA512}  ${archive}" | sha512sum -c -
+          tar xzf "${archive}"
+          echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+      - name: Construire le jar
+        run: ./mvnw -B package -DskipTests
+      - name: Démarrer l'API et attendre /health (60 s au plus)
+        run: |
+          java -jar target/mediatheque-api.jar > api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::L'API ne répond pas sur /health après 60 secondes"
+          exit 1
+      - name: Test de charge (20 usagers)
+        run: jmeter -n -t perf/recherche.jmx -Jutilisateurs=20 -l resultats.jtl -e -o rapport-jmeter
+      - name: Vérifier le P95 (${{ env.P95_MAX_MS }} ms au plus)
+        run: |
+          stats=rapport-jmeter/statistics.json
+          p95=$(jq '.Total.pct2ResTime | round' "$stats")
+          debit=$(jq '.Total.throughput | round' "$stats")
+          erreurs=$(jq '.Total.errorPct' "$stats")
+          echo "| P95 | Débit | Erreurs |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| ${p95} ms (max ${P95_MAX_MS}) | ${debit} req/s | ${erreurs} % |" >> "$GITHUB_STEP_SUMMARY"
+          echo "P95 : ${p95} ms, débit : ${debit} req/s, erreurs : ${erreurs} %"
+          if ! jq -e --argjson max "$P95_MAX_MS" '.Total.pct2ResTime <= $max and .Total.errorPct == 0' "$stats" > /dev/null; then
+            echo "::error::P95 de ${p95} ms (maximum ${P95_MAX_MS} ms) ou requêtes en erreur (${erreurs} %)"
+            exit 1
+          fi
+      - name: Rapport JMeter
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-jmeter
+          path: rapport-jmeter/
+          if-no-files-found: warn
+      - name: Logs de l'API
+        if: failure()
+        run: cat api.log

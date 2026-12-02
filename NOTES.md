@@ -32,3 +32,24 @@
   six mois. Avec « la dernière », un changement de Hurl peut rendre la CI rouge sans
   qu'on ait touché au code. `ubuntu-latest` en est l'exemple : passé en 26.04, il ne
   fait plus tourner Hurl 8.1.0.
+
+## MED-304 - « Ça rame le samedi »
+
+Mesures sur un PC Windows (JMeter, 50 recherches de `germinal` par usager) :
+
+| | 1 usager | 20 usagers |
+|---|---|---|
+| Avant | P95 48 ms, 31 req/s | **P95 612 ms**, 36 req/s |
+| Après | P95 9 ms, 216 req/s | **P95 7 ms**, 490 req/s |
+
+- Le test Hurl `duration < 300` passait avant la correction (32 à 43 ms) : une requête
+  seule n'attend personne. Le débit qui ne monte pas avec 20 usagers montre la file d'attente.
+- Causes : `synchronized` sur la recherche (une à la fois) et le titre sans accents
+  recalculé pour les 100 000 documents à chaque requête.
+- Correction : titre normalisé calculé à l'ajout, verrou lecture/écriture à la place de
+  `synchronized`. Le test `les_recherches_pendant_un_import_ne_levent_pas_d_exception`
+  prouve que la `ConcurrentModificationException` du commit 4363b37 ne revient pas. Il a
+  montré que **`parCode()` la levait encore** : Yanis ne l'avait pas protégé.
+- Job `performance` : échoue si le P95 dépasse 300 ms ou si une requête est en erreur.
+  Sur un runner partagé, la mesure est bruitée : elle détecte une régression grossière,
+  pas une variation fine.
