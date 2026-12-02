@@ -174,13 +174,25 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      # Sans cache, le téléchargement depuis archive.apache.org a pris 16 minutes (run #33)
+      - name: Cache de JMeter ${{ env.JMETER_VERSION }}
+        id: cache-jmeter
+        uses: actions/cache@v6
+        with:
+          path: apache-jmeter-${{ env.JMETER_VERSION }}
+          key: jmeter-${{ env.JMETER_VERSION }}-${{ env.JMETER_SHA512 }}
       - name: Installer JMeter ${{ env.JMETER_VERSION }}
+        if: steps.cache-jmeter.outputs.cache-hit != 'true'
         run: |
           archive=apache-jmeter-${JMETER_VERSION}.tgz
-          curl -fsSLO "https://archive.apache.org/dist/jmeter/binaries/${archive}"
+          # dlcdn.apache.org est rapide (quelques secondes) mais ne garde que les versions
+          # courantes ; archive.apache.org garde tout, mais il est très lent.
+          curl -fsSLO --max-time 120 "https://dlcdn.apache.org/jmeter/binaries/${archive}" \
+            || curl -fsSLO "https://archive.apache.org/dist/jmeter/binaries/${archive}"
           echo "${JMETER_SHA512}  ${archive}" | sha512sum -c -
           tar xzf "${archive}"
-          echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+      - name: JMeter dans le PATH
+        run: echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
       - name: Construire le jar
         run: ./mvnw -B package -DskipTests
       - name: Démarrer l'API et attendre /health (60 s au plus)
