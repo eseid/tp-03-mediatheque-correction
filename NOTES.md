@@ -1,5 +1,7 @@
 # TP 3 - Notes
 
+Exemple de `NOTES.md` attendu : quelques lignes par ticket.
+
 ## MED-301 - Démarrer l'API et l'appeler
 
 - L'API démarre avec `java -jar target/mediatheque-api.jar` et annonce son port et le
