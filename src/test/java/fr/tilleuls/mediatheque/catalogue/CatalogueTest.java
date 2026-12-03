@@ -4,8 +4,13 @@ import fr.tilleuls.mediatheque.model.Document;
 import fr.tilleuls.mediatheque.model.TypeDocument;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -53,5 +58,42 @@ class CatalogueTest {
     @Test
     void la_taille_compte_les_documents_ajoutes() {
         assertEquals(3, catalogue.taille());
+    }
+
+    // MED-304 : le bug corrigé par Yanis (commit 4363b37). L'import nocturne ajoute des
+    // documents pendant que le portail cherche : aucune recherche ne doit échouer. Les
+    // opérations tournent dans des threads différents : un verrou jamais relâché bloquerait
+    // les autres, et le test échouerait au bout de 30 secondes au lieu de rester bloqué.
+    // 5 000 documents suffisent à reproduire l'exception sur le code de départ (5 fois sur 5).
+    // Avec 20 000, chaque ajout attend la fin d'une recherche sur une liste de plus en plus
+    // longue : l'import dépassait 5 secondes sur le runner Windows de GitHub (run #49).
+    @Test
+    void les_recherches_pendant_un_import_ne_levent_pas_d_exception() throws Exception {
+        ExecutorService threads = Executors.newFixedThreadPool(4);
+        try {
+            Future<?> importNocturne = threads.submit(() -> {
+                for (int i = 0; i < 5_000; i++) {
+                    catalogue.ajouter(new Document("L-" + (10_000 + i), "Titre importé " + i, TypeDocument.LIVRE));
+                }
+            });
+            List<Future<?>> portail = new ArrayList<>();
+            for (int usager = 0; usager < 3; usager++) {
+                portail.add(threads.submit(() -> {
+                    while (!importNocturne.isDone()) {
+                        catalogue.rechercherParTitre("germinal", 20);
+                        catalogue.parCode("X-99999");
+                        catalogue.taille();
+                    }
+                }));
+            }
+            importNocturne.get(30, TimeUnit.SECONDS);
+            for (Future<?> recherches : portail) {
+                // Une ConcurrentModificationException dans un thread ressort ici
+                recherches.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            threads.shutdownNow();
+        }
+        assertEquals(5_003, catalogue.taille());
     }
 }
