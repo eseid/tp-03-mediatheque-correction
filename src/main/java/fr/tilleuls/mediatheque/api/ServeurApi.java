@@ -3,6 +3,7 @@ package fr.tilleuls.mediatheque.api;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import fr.tilleuls.mediatheque.catalogue.Catalogue;
@@ -37,6 +38,7 @@ public class ServeurApi {
 
     private static final int RESULTATS_MAX = 20;
     private static final int LONGUEUR_MIN_RECHERCHE = 3;
+    private static final String ORIGINE_PORTAIL = "https://portail.ville-les-tilleuls.example";
 
     private final HttpServer serveur;
     private final ExecutorService executeur = Executors.newFixedThreadPool(32);
@@ -265,12 +267,33 @@ public class ServeurApi {
     }
 
     private void envoyer(HttpExchange echange, int statut, String type, byte[] corps) throws IOException {
-        echange.getResponseHeaders().set("Content-Type", type);
-        // Le portail de la ville appelle l'API depuis le navigateur
-        echange.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
-        // Pour le support : savoir quelle version tourne sans avoir accès au serveur
-        echange.getResponseHeaders().set("Server", "Mediatheque-API/1.4.0");
-        echange.getResponseHeaders().set("X-Powered-By", "Java/" + System.getProperty("java.version"));
+        Headers entetes = echange.getResponseHeaders();
+        entetes.set("Content-Type", type);
+        // MED-305, alerte ZAP 10098 : seul le portail de la ville appelle l'API depuis un
+        // navigateur (docs/API.md). Avant : « * », n'importe quel site pouvait l'appeler depuis
+        // le navigateur d'un usager.
+        entetes.set("Access-Control-Allow-Origin", ORIGINE_PORTAIL);
+        entetes.set("Vary", "Origin");
+        // MED-305, alertes 10036 et 10037 : plus d'en-têtes Server ni X-Powered-By. La version
+        // exacte du serveur et de Java aide surtout un attaquant à choisir sa faille. Le support
+        // a /health et les logs.
+        // MED-305, alerte 10021 : le navigateur s'en tient au Content-Type annoncé.
+        entetes.set("X-Content-Type-Options", "nosniff");
+        // MED-305, alerte 10049 : la disponibilité change à chaque emprunt, aucun cache.
+        entetes.set("Cache-Control", "no-store");
+        if (type.startsWith("text/html")) {
+            // MED-305, alertes 10038, 10020, 10063, 90004, sur la page d'accueil. Elle n'a ni
+            // script, ni style, ni ressource externe : on peut tout interdire sans rien casser.
+            // 10055 : frame-ancestors, form-action et base-uri ne se replient pas sur
+            // default-src. Absents, ils autorisent tout : on les écrit explicitement.
+            entetes.set("Content-Security-Policy",
+                    "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+            entetes.set("X-Frame-Options", "DENY");
+            entetes.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+            entetes.set("Cross-Origin-Embedder-Policy", "require-corp");
+            entetes.set("Cross-Origin-Opener-Policy", "same-origin");
+            entetes.set("Cross-Origin-Resource-Policy", "same-origin");
+        }
         echange.sendResponseHeaders(statut, corps.length);
         try (OutputStream sortie = echange.getResponseBody()) {
             sortie.write(corps);
