@@ -188,7 +188,9 @@ public class ServeurApi {
             Reservation reservation = serviceReservation.reserver(demande.get().adherent(), demande.get().document());
             repondre(echange, 201, versJson(reservation));
         } catch (ReservationRefuseeException e) {
-            repondre(echange, 200, new Erreur(e.getMessage()));
+            // MED-302 : 409, comme le dit le contrat (docs/API.md). Avant : 200. Le portail ne lit
+            // que le code HTTP : il affichait « réservation enregistrée » pour un refus.
+            repondre(echange, 409, new Erreur(e.getMessage()));
         }
     }
 
@@ -215,7 +217,9 @@ public class ServeurApi {
             repondre(echange, 400, new Erreur("Corps JSON invalide"));
             return Optional.empty();
         }
-        if (!(corps.get("adherent") instanceof String numero) || !(corps.get("document") instanceof String code)) {
+        // MED-302 : un corps JSON valide mais vide (null) provoquait une NullPointerException,
+        // donc un 500. Le contrat dit 400 pour un champ manquant.
+        if (corps == null || !(corps.get("adherent") instanceof String numero) || !(corps.get("document") instanceof String code)) {
             repondre(echange, 400, new Erreur("Les champs adherent et document sont obligatoires"));
             return Optional.empty();
         }
