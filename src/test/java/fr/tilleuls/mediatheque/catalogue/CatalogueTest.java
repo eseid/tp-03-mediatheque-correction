@@ -63,13 +63,16 @@ class CatalogueTest {
     // MED-304 : le bug corrigé par Yanis (commit 4363b37). L'import nocturne ajoute des
     // documents pendant que le portail cherche : aucune recherche ne doit échouer. Les
     // opérations tournent dans des threads différents : un verrou jamais relâché bloquerait
-    // les autres, et le test échouerait au bout de quelques secondes au lieu de rester bloqué.
+    // les autres, et le test échouerait au bout de 30 secondes au lieu de rester bloqué.
+    // 5 000 documents suffisent à reproduire l'exception sur le code de départ (5 fois sur 5).
+    // Avec 20 000, chaque ajout attend la fin d'une recherche sur une liste de plus en plus
+    // longue : l'import dépassait 5 secondes sur le runner Windows de GitHub (run #49).
     @Test
     void les_recherches_pendant_un_import_ne_levent_pas_d_exception() throws Exception {
         ExecutorService threads = Executors.newFixedThreadPool(4);
         try {
             Future<?> importNocturne = threads.submit(() -> {
-                for (int i = 0; i < 20_000; i++) {
+                for (int i = 0; i < 5_000; i++) {
                     catalogue.ajouter(new Document("L-" + (10_000 + i), "Titre importé " + i, TypeDocument.LIVRE));
                 }
             });
@@ -83,14 +86,14 @@ class CatalogueTest {
                     }
                 }));
             }
-            importNocturne.get(5, TimeUnit.SECONDS);
+            importNocturne.get(30, TimeUnit.SECONDS);
             for (Future<?> recherches : portail) {
                 // Une ConcurrentModificationException dans un thread ressort ici
-                recherches.get(5, TimeUnit.SECONDS);
+                recherches.get(30, TimeUnit.SECONDS);
             }
         } finally {
             threads.shutdownNow();
         }
-        assertEquals(20_003, catalogue.taille());
+        assertEquals(5_003, catalogue.taille());
     }
 }
