@@ -30,7 +30,8 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "text/html"
 # 10038, 10020 : rien à charger, pas d'affichage dans un cadre
-header "Content-Security-Policy" == "default-src 'none'; frame-ancestors 'none'"
+# 10055 : les directives sans repli sur default-src sont écrites explicitement
+header "Content-Security-Policy" == "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
 header "X-Frame-Options" == "DENY"
 # 10063 : aucune fonction du navigateur (caméra, micro, position...)
 header "Permissions-Policy" exists

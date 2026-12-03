@@ -73,8 +73,16 @@ Premier scan (non bloquant) : 9 alertes `WARN-NEW`, aucune `FAIL`.
 | 90004 | COEP absent sur `/` | Corrigée : COEP, COOP, CORP (la page n'a aucune ressource externe) |
 | 10049 | Contenu stockable en cache | Corrigée par `Cache-Control: no-store` ; ZAP signale alors le contenu *non* stockable sous le même numéro : **ignorée** dans `.zap/rules.tsv`, avec la justification |
 
+Scan bloquant après ces corrections : **une nouvelle alerte**, que le premier scan ne
+pouvait pas voir puisqu'il n'y avait pas de CSP.
+
+| Règle | Alerte | Décision |
+|---|---|---|
+| 10055 | CSP : directive sans repli non définie | Corrigée : `form-action 'none'; base-uri 'none'` ajoutés. Ces directives, comme `frame-ancestors`, ne se replient pas sur `default-src` : absentes, elles autorisent tout |
+
 - `tests-api/securite.hurl` vérifie ces en-têtes à chaque push, avant même le scan.
-- Le scan est ensuite bloquant (`fail_action: true`).
+- Le scan est ensuite bloquant (`fail_action: true`). Une correction peut faire apparaître
+  une nouvelle alerte : on relance le scan jusqu'à `WARN-NEW: 0`.
 - Le scan est vert : l'API n'est pas sûre pour autant. La baseline est passive, elle lit des
   en-têtes. La vraie faille : **aucune authentification**, n'importe qui emprunte ou réserve
   au nom de n'importe quel adhérent avec un simple `curl`. Aucun scanner ne le voit.

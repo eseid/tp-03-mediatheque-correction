@@ -284,7 +284,10 @@ public class ServeurApi {
         if (type.startsWith("text/html")) {
             // MED-305, alertes 10038, 10020, 10063, 90004, sur la page d'accueil. Elle n'a ni
             // script, ni style, ni ressource externe : on peut tout interdire sans rien casser.
-            entetes.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+            // 10055 : frame-ancestors, form-action et base-uri ne se replient pas sur
+            // default-src. Absents, ils autorisent tout : on les écrit explicitement.
+            entetes.set("Content-Security-Policy",
+                    "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
             entetes.set("X-Frame-Options", "DENY");
             entetes.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
             entetes.set("Cross-Origin-Embedder-Policy", "require-corp");
