@@ -94,3 +94,63 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
+
+  # MED-303 : tests API. On démarre la vraie API (le jar), et Hurl l'appelle en HTTP, comme
+  # le portail de la ville le fera.
+  tests-api:
+    needs: tests-unitaires
+    # Image fixée : le binaire de Hurl 8.1.0 a besoin de libxml2.so.2, qu'Ubuntu 26.04
+    # (l'image actuelle de ubuntu-latest) ne fournit plus.
+    runs-on: ubuntu-24.04
+    env:
+      # Version précise : la CI donne le même résultat aujourd'hui et dans six mois.
+      HURL_VERSION: 8.1.0
+      # Empreinte de l'archive officielle, écrite ici et relue en revue : une empreinte
+      # téléchargée au même endroit que l'archive ne protégerait de rien.
+      HURL_SHA256: b497e7ab328100c507f1f3323ebe7cc5990d831ae4f9473b74d40b02971da4ca
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Installer Hurl ${{ env.HURL_VERSION }}
+        run: |
+          archive=hurl-${HURL_VERSION}-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSLO "https://github.com/Orange-OpenSource/hurl/releases/download/${HURL_VERSION}/${archive}"
+          echo "${HURL_SHA256}  ${archive}" | sha256sum -c -
+          tar xzf "${archive}"
+          # Chaque step est un nouveau shell : $GITHUB_PATH rend hurl visible aux suivants
+          echo "$PWD/hurl-${HURL_VERSION}-x86_64-unknown-linux-gnu/bin" >> "$GITHUB_PATH"
+      - name: Construire le jar
+        run: ./mvnw -B package -DskipTests
+      - name: Démarrer l'API et attendre /health (60 s au plus)
+        run: |
+          java -jar target/mediatheque-api.jar > api.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::L'API ne répond pas sur /health après 60 secondes"
+          exit 1
+      - name: Tests API (Hurl)
+        run: |
+          hurl --version
+          hurl --test --variable base=http://localhost:8080 \
+            --report-junit rapports-api/junit.xml \
+            --report-html rapports-api/html \
+            tests-api/
+      # Publiés même quand les tests échouent : c'est là qu'on en a besoin.
+      - name: Rapports des tests API (JUnit et HTML)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapports-tests-api
+          path: rapports-api/
+          if-no-files-found: warn
+      - name: Logs de l'API
+        if: failure()
+        run: cat api.log
